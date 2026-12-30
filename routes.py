@@ -37,10 +37,14 @@ async def _ps(req):
 @R.post("/promptmachine/preview")
 async def _pv(req):
     d = await req.json()
-    pos, neg = core.build({s: d.get(s, "") for s in core.SECTIONS}, d.get("negative", ""), "", "",
-                          d.get("delimiter", ", "), int(d.get("seed", 0) or 0),
-                          bool(d.get("dedupe_tags", True)), bool(d.get("clean_whitespace", True)),
-                          d.get("style_preset", "none"))
+    args = (d.get("delimiter", ", "), int(d.get("seed", 0) or 0),
+            bool(d.get("dedupe_tags", True)), bool(d.get("clean_whitespace", True)),
+            d.get("style_preset", "none"))
+    slots = core.parse_slots(d.get("slots_json")) or (core.parse_slots(d.get("slots")) if isinstance(d.get("slots"), list) else None)
+    if slots:
+        pos, neg = core.build_slots(slots, "", "", *args)
+    else:
+        pos, neg = core.build({s: d.get(s, "") for s in core.SECTIONS}, d.get("negative", ""), "", "", *args)
     return web.json_response({"positive": pos, "negative": neg})
 
 @R.get("/promptmachine/snippets")
@@ -66,3 +70,36 @@ async def _sn_del(req):
         return web.json_response({"ok": core.delete_snippet(d.get("section"), d.get("name"))})
     except ValueError as e:
         return web.json_response({"error": str(e)}, status=400)
+
+# ---------- snippet previews ----------
+@R.get("/promptmachine/snippet_previews")
+async def _sp_get(req):
+    return web.json_response(core.get_previews())
+
+@R.post("/promptmachine/snippet_previews")
+async def _sp_post(req):
+    try:
+        d = await req.json()
+        return web.json_response(core.record_previews(d.get("image"), d.get("prompt_id"), d.get("nodes")))
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+@R.post("/promptmachine/snippet_previews/attach")
+async def _sp_attach(req):
+    try:
+        d = await req.json()
+        return web.json_response({"ok": core.attach_preview(d.get("section"), d.get("name"), d.get("image"))})
+    except ValueError as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+@R.get("/promptmachine/snippet_thumb")
+async def _sp_thumb(req):
+    try:
+        p = core.thumb_path(req.query.get("section"), req.query.get("name", ""))
+    except ValueError:
+        p = None
+    if not p:
+        return web.Response(status=404)
+    return web.FileResponse(p, headers={"Cache-Control": "no-cache"})

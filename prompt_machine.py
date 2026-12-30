@@ -1,5 +1,13 @@
 from . import pm_core as core
 
+def _current_prompt_id():
+    try:
+        from comfy_execution.utils import get_executing_context
+        ctx = get_executing_context()
+        return ctx.prompt_id if ctx else None
+    except Exception:
+        return None
+
 class PromptMachine:
     @classmethod
     def INPUT_TYPES(cls):
@@ -15,7 +23,11 @@ class PromptMachine:
         return {"required": req,
                 "optional": {"clip": ("CLIP",),
                              "prefix": ("STRING", {"forceInput": True}),
-                             "suffix": ("STRING", {"forceInput": True})}}
+                             "suffix": ("STRING", {"forceInput": True}),
+                             # JSON layout of dynamic category slots (managed by the frontend).
+                             # Empty = legacy behaviour with the fixed quality..negative fields.
+                             "slots_json": ("STRING", {"default": "", "multiline": False})},
+                "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID"}}
 
     RETURN_TYPES = ("STRING", "STRING", "CONDITIONING", "CONDITIONING")
     RETURN_NAMES = ("positive", "negative", "positive_cond", "negative_cond")
@@ -37,9 +49,18 @@ class PromptMachine:
         return [[cond, {"pooled_output": pooled}]]
 
     def run(self, negative, delimiter, seed, dedupe_tags, clean_whitespace, style_preset,
-            clip=None, prefix="", suffix="", **sections):
-        pos, neg = core.build(sections, negative, prefix, suffix, delimiter, seed,
-                              dedupe_tags, clean_whitespace, style_preset)
+            clip=None, prefix="", suffix="", slots_json="", prompt=None, unique_id=None, **sections):
+        slots = core.parse_slots(slots_json)
+        try:
+            core.remember_run(_current_prompt_id(), core.fields_from_prompt(prompt))
+        except Exception as e:
+            print("[PromptMachine] preview tracking:", e)
+        if slots:
+            pos, neg = core.build_slots(slots, prefix, suffix, delimiter, seed,
+                                        dedupe_tags, clean_whitespace, style_preset)
+        else:
+            pos, neg = core.build(sections, negative, prefix, suffix, delimiter, seed,
+                                  dedupe_tags, clean_whitespace, style_preset)
         pc = nc = None
         if clip is not None:
             pc, nc = self._encode(clip, pos), self._encode(clip, neg)

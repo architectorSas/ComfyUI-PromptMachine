@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+
+presets/snippet_previews.json
+presets/snippet_thumbs/
+desktop.ini

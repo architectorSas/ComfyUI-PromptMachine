@@ -42,3 +42,17 @@
 
 ## API
 `/promptmachine/autocomplete?q=`, `/promptmachine/wildcards`, `/promptmachine/styles`, `/promptmachine/presets` (GET список, POST сохранить), `/promptmachine/presets/{name}`, `/promptmachine/preview` (POST).
+
+## Превью сниппетов при наведении
+Наведите курсор на сниппет в списке поля — рядом появится карточка с полным текстом сниппета и последней картинкой, которая была сгенерирована, когда этот сниппет использовался в ноде (текст сниппета совпадает с содержимым поля или входит в него целиком, с точностью до пробелов, переносов строк и запятых). Пока картинки нет, показывается пометка «No preview yet».
+Ссылки на картинки хранятся в `presets/snippet_previews.json`, уменьшенные копии — в `presets/snippet_thumbs/` (превью остаётся, даже если исходный файл удалён из output). Кнопка **Save current** привязывает к новому сниппету последнюю картинку текущей сессии.
+
+API: `/promptmachine/snippet_previews` (GET — все превью, POST — `{prompt_id, image, nodes}`), `/promptmachine/snippet_previews/attach` (POST — `{section, name, image}`), `/promptmachine/snippet_thumb?section=&name=`.
+
+## Слоты с выбираемой категорией
+Вместо фиксированных 8 полей нода показывает слоты. Над каждым текстовым полем есть номер, выпадающий список категории (quality, character, outfit, pose, environment, lighting, extra, negative), кнопки ▲ ▼ (переместить) и − (удалить слот). Категория определяет, какая библиотека сниппетов открывается для поля (и для превью при наведении). Несколько слотов могут иметь одну категорию.
+- **+ add slot** — добавить слот (от 1 до 20).
+- **show fixed fields** — вернуться к старым фиксированным полям.
+- Слоты с категорией **negative** объединяются в выход negative; остальные слоты идут в positive сверху вниз. prefix/suffix, style_preset, dedupe, clean_whitespace, delimiter, seed и wildcards работают как раньше.
+- Раскладка хранится в скрытом поле `slots_json` и сохраняется вместе с workflow. Если раскладка совпадает со старой (8 полей в исходном порядке категорий), `slots_json` остаётся пустым, а старые поля синхронизируются.
+- Старые workflow без `slots_json` загружаются и дают тот же промпт, что и раньше.
